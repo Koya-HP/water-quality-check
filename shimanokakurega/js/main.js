@@ -2,7 +2,7 @@
 const HTML_LANG = { ja: 'ja', en: 'en', tc: 'zh-Hant', sc: 'zh-Hans', ko: 'ko' };
 const $ = (id) => document.getElementById(id);
 const box = $('lang'), btn = $('langBtn'), list = $('langList');
-let lang = 'ja', picked = null, hover = false;
+let lang = 'ja', hover = false;
 
 // ---- 言語 ----
 const firstLang = () => {
@@ -41,28 +41,23 @@ list.addEventListener('click', (e) => {
   if (b) { setLang(b.dataset.lang, true); open(false); }
 });
 
-// ---- 日替わりコラム（日本時間で切り替え） ----
-const icon = (i) => { const all = $('colIcons').children; return all[i % all.length].cloneNode(true); };
+// ---- 日替わりコラム（1日3本・日本時間で切り替え。最後まで行ったら最初に戻る） ----
 function drawColumn() {
-  const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
-  const today = (day + 4) % COLUMNS.length;
-  const now = picked ?? today;
-  $('colTitle').textContent = COLUMNS[now][lang][0];
-  $('colBody').textContent = COLUMNS[now][lang][1];
-  $('colIcon').replaceChildren(icon(now));
-  $('colDate').textContent = now === today
-    ? new Date().toLocaleDateString(HTML_LANG[lang], { timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short' })
-    : TEXT[lang].n_col;
-  $('colList').replaceChildren(...COLUMNS.map((c, i) => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.type = 'button';
-    const tile = document.createElement('span'); tile.className = 'tile'; tile.append(icon(i));
-    const name = document.createElement('span'); name.textContent = c[lang][0];
-    b.append(tile, name);
-    b.addEventListener('click', () => { picked = i; drawColumn(); $('today').scrollIntoView({ block: 'center' }); });
-    li.append(b); li.hidden = i === now;
+  const DAY = 86400000, sets = COLUMNS.length / 3;
+  const n = Math.max(0, Math.floor((Date.now() + 9 * 3600000 - Date.parse(COL_START)) / DAY));
+  const now = n % sets, out = n >= sets ? COLUMNS.length : (now + 1) * 3;   // out = もう出した本数
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const href = (c) => 'column/' + c.id + '.html' + (lang === 'ja' ? '' : '#' + lang);
+  $('colDate').textContent = new Date().toLocaleDateString(HTML_LANG[lang], { timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'short' });
+  $('colToday').replaceChildren(...COLUMNS.slice(now * 3, now * 3 + 3).map((c) => {
+    const li = el('li');
+    li.append(el('p', COL_CAT[c.cat][lang], 'cat'), el('h3', c[lang][0]), el('p', c[lang][1]));
+    if (lang === 'ja') { const a = el('a', TEXT.ja.c_read); a.href = href(c); a.append(document.querySelector('.arw').cloneNode(true)); li.append(a); }
     return li;
   }));
+  const past = COLUMNS.slice(0, out).filter((c, i) => Math.floor(i / 3) !== now).reverse().slice(0, 6);
+  $('colList').replaceChildren(...past.map((c) => { const li = el('li'), a = el('a', c[lang][0]); a.href = href(c); li.append(a); return li; }));
+  document.querySelector('[data-i=c_more]').hidden = $('colList').hidden = !past.length;
 }
 setLang(firstLang(), false);
 
